@@ -1,12 +1,14 @@
-# Guatemala Sampling Locality Manager - Phase 2
+# Guatemala Sampling Locality Manager - Phase 3
 
 library(shiny)
 library(ggplot2)
 library(leaflet)
+library(googlesheets4)
 
 accessible_points <- load_accessible_points()
 accessible_ids <- accessible_points$site_id
-initial_selected <- load_selected_sites()
+startup_state <- init_gsheets_and_load()
+initial_selected <- startup_state$data
 initial_n_priority <- clamp_n_priority(
   DEFAULT_N_PRIORITY,
   nrow(initial_selected)
@@ -52,15 +54,14 @@ ui <- fluidPage(
       column(
         width = 3,
         div(
-          style = "text-align: right; padding-top: 12px;",
+          style = "text-align: right; padding-top: 14px;",
           div(
-            style = "font-weight: 600; margin-bottom: 6px;",
+            style = "font-weight: 600; font-size: 15px;",
             textOutput("selected_count", inline = TRUE)
           ),
-          downloadButton(
-            outputId = "download_csv",
-            label = "Download CSV",
-            class = "btn-sm btn-primary"
+          div(
+            style = "font-size: 12px; color: #555; margin-top: 4px;",
+            textOutput("data_source_status", inline = TRUE)
           )
         )
       )
@@ -72,6 +73,23 @@ ui <- fluidPage(
           inputId = "upload_sites",
           label = "Upload additional sites (.csv)",
           accept = ".csv"
+        )
+      ),
+      column(
+        width = 7,
+        div(
+          style = "text-align: right; padding-top: 25px;",
+          actionButton(
+            inputId = "save_gsheets_btn",
+            label = "Save to Google Sheets",
+            class = "btn-sm btn-success",
+            style = "margin-right: 8px;"
+          ),
+          downloadButton(
+            outputId = "download_csv",
+            label = "Download CSV",
+            class = "btn-sm btn-primary"
+          )
         )
       )
     )
@@ -157,6 +175,22 @@ server <- function(input, output, session) {
   pc_ranges <- reactiveValues(x = NULL, y = NULL)
   active_point <- reactiveVal(NULL)
 
+  if (!is.null(startup_state$warning)) {
+    showNotification(
+      startup_state$warning,
+      type = "warning",
+      duration = 8
+    )
+  }
+
+  output$data_source_status <- renderText({
+    if (identical(startup_state$source, "gsheets")) {
+      "Source: Google Sheets"
+    } else {
+      "Source: Local CSV (fallback)"
+    }
+  })
+
   observeEvent(input$n_priority, {
     n_priority_val(
       clamp_n_priority(input$n_priority, nrow(selected_sites()))
@@ -232,6 +266,98 @@ server <- function(input, output, session) {
         duration = 4
       )
     }
+  })
+
+  observeEvent(input$save_gsheets_btn, {
+    if (!isTRUE(startup_state$connected) ||
+        !nzchar(startup_state$sheet_id)) {
+      showNotification(
+        paste(
+          "Google Sheets is not connected. Set GSHEETS_SHEET_ID and",
+          "GSHEETS_KEY_PATH (or GSHEETS_JSON_CONTENT) and restart."
+        ),
+        type = "error",
+        duration = 6
+      )
+      return()
+    }
+
+    sel <- selected_sites()
+    status <- classify_selected_sites(
+      sel,
+      n_priority = n_priority_val(),
+      accessible_ids = accessible_ids
+    )
+    n_total <- nrow(sel)
+    n_prio <- sum(status == "Priority/Sampled")
+    n_plan <- sum(status == "Planned")
+    n_up <- sum(status == "Uploaded")
+
+    showModal(modalDialog(
+      title = "Confirm Save to Google Sheets",
+      p(
+        sprintf(
+          "Overwrite sheet 1 with %d selected site(s)?",
+          n_total
+        )
+      ),
+      p(
+        style = "color: #555; font-size: 13px;",
+        sprintf(
+          "Priority/Sampled: %d | Planned: %d | Uploaded: %d",
+          n_prio,
+          n_plan,
+          n_up
+        )
+      ),
+      footer = tagList(
+        modalButton("Cancel"),
+        actionButton(
+          inputId = "confirm_save_gsheets",
+          label = "Confirm Save",
+          class = "btn-success"
+        )
+      ),
+      easyClose = TRUE
+    ))
+  })
+
+  observeEvent(input$confirm_save_gsheets, {
+    removeModal()
+    saving_id <- showNotification(
+      "Saving selected sites to Google Sheets...",
+      type = "message",
+      duration = NULL,
+      closeButton = FALSE
+    )
+    on.exit(removeNotification(saving_id), add = TRUE)
+
+    tryCatch(
+      {
+        n_written <- save_sites_to_gsheets(
+          selected_df = selected_sites(),
+          sheet_id = startup_state$sheet_id
+        )
+        showNotification(
+          sprintf(
+            "Saved %d selected site(s) to Google Sheets.",
+            n_written
+          ),
+          type = "message",
+          duration = 5
+        )
+      },
+      error = function(e) {
+        showNotification(
+          sprintf(
+            "Failed to save to Google Sheets: %s",
+            conditionMessage(e)
+          ),
+          type = "error",
+          duration = 8
+        )
+      }
+    )
   })
 
   output$selected_count <- renderText({
@@ -401,7 +527,8 @@ server <- function(input, output, session) {
       sprintf("selected_sites_%s.csv", format(Sys.Date(), "%Y-%m-%d"))
     },
     content = function(file) {
-      utils::write.csv(selected_sites(), file, row.names = FALSE)
+      clean_df <- prepare_sites_for_save(selected_sites())
+      utils::write.csv(clean_df, file, row.names = FALSE)
     }
   )
 }

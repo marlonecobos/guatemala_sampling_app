@@ -1,9 +1,27 @@
 # Data loading, validation, and table formatting helpers (base R only)
 
+flatten_sheet_col <- function(x) {
+  if (!is.list(x)) {
+    return(x)
+  }
+  vapply(
+    x,
+    function(el) {
+      if (is.null(el) || length(el) == 0L) {
+        NA_character_
+      } else {
+        as.character(el[[1L]])
+      }
+    },
+    character(1)
+  )
+}
+
 validate_site_data <- function(df, label = "dataset") {
   if (!is.data.frame(df)) {
     stop(sprintf("Expected a data.frame for %s.", label))
   }
+  df <- as.data.frame(df, stringsAsFactors = FALSE)
   missing_cols <- setdiff(REQUIRED_COLUMNS, names(df))
   if (length(missing_cols) > 0L) {
     stop(
@@ -15,9 +33,20 @@ validate_site_data <- function(df, label = "dataset") {
     )
   }
   df <- df[, REQUIRED_COLUMNS, drop = FALSE]
-  df$site_id <- as.character(df$site_id)
+
+  for (col in CHARACTER_COLUMNS) {
+    df[[col]] <- as.character(flatten_sheet_col(df[[col]]))
+  }
+  for (col in NUMERIC_COLUMNS) {
+    df[[col]] <- suppressWarnings(as.numeric(flatten_sheet_col(df[[col]])))
+  }
+
   rownames(df) <- NULL
   df
+}
+
+prepare_sites_for_save <- function(selected_df) {
+  validate_site_data(selected_df, label = "selected sites")
 }
 
 load_accessible_points <- function(path = ACCESSIBLE_DATA_PATH) {
@@ -73,7 +102,7 @@ build_selected_table <- function(selected_df,
       Row = integer(0),
       site_id = character(0),
       Status = character(0),
-      Block = integer(0),
+      Block = character(0),
       Longitude = numeric(0),
       Latitude = numeric(0),
       PC1 = numeric(0),
@@ -90,7 +119,7 @@ build_selected_table <- function(selected_df,
     Row = seq_len(n_rows),
     site_id = selected_df$site_id,
     Status = status,
-    Block = as.integer(selected_df$Block),
+    Block = as.character(selected_df$Block),
     Longitude = round(selected_df$Longitude, 4),
     Latitude = round(selected_df$Latitude, 4),
     PC1 = round(selected_df$PC1, 3),

@@ -7,6 +7,9 @@ REQUIRED_COLUMNS <- c(
   "PC1", "PC2", "Block", "site_id"
 )
 
+CHARACTER_COLUMNS <- c("site_id", "Block")
+NUMERIC_COLUMNS <- setdiff(REQUIRED_COLUMNS, CHARACTER_COLUMNS)
+
 ACCESSIBLE_DATA_PATH <- "data/accessible_points_subsampled.csv"
 SELECTED_DATA_PATH <- "data/selected_sites_initial_id.csv"
 
