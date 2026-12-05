@@ -1,4 +1,5 @@
 *.json
+!manifest.json
 .Renviron
 .Rhistory
 .RData
