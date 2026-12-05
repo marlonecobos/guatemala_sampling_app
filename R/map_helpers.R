@@ -18,14 +18,17 @@ format_selected_popups <- function(selected_df,
       "<b>Row:</b> %d<br/>",
       "<b>Status:</b> %s<br/>",
       "<b>Block:</b> %s<br/>",
-      "<b>Lat, Lon:</b> %.4f, %.4f"
+      "<b>Lat, Lon:</b> %.4f, %.4f<br/>",
+      "<b>PC1, PC2:</b> %s, %s"
     ),
     selected_df$site_id,
     seq_len(n_rows),
     status,
     selected_df$Block,
     selected_df$Latitude,
-    selected_df$Longitude
+    selected_df$Longitude,
+    sprintf("%.4f", selected_df$PC1),
+    sprintf("%.4f", selected_df$PC2)
   )
 }
 
