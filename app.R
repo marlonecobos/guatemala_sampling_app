@@ -105,7 +105,7 @@ ui <- fluidPage(
         dblclick = "pc_dblclick",
         hover = hoverOpts(
           id = "pc_hover",
-          delay = 150,
+          delay = 100,
           delayType = "throttle"
         ),
         brush = brushOpts(
@@ -369,6 +369,13 @@ server <- function(input, output, session) {
   })
 
   observeEvent(input$pc_hover, {
+    proxy <- leafletProxy("site_map") |>
+      clearGroup(GROUP_HOVER)
+
+    if (is.null(input$pc_hover)) {
+      return()
+    }
+
     pool <- build_clickable_pool(accessible_points, selected_sites())
     hit <- nearPoints(
       df = pool,
@@ -379,9 +386,11 @@ server <- function(input, output, session) {
       maxpoints = 1
     )
     if (nrow(hit) > 0L) {
-      active_point(hit[1L, , drop = FALSE])
+      pt <- hit[1L, , drop = FALSE]
+      active_point(pt)
+      add_hover_marker(proxy, pt)
     }
-  })
+  }, ignoreNULL = FALSE, ignoreInit = TRUE)
 
   observeEvent(input$pc_click, {
     pool <- build_clickable_pool(accessible_points, selected_sites())

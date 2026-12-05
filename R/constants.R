@@ -24,3 +24,4 @@ DEFAULT_N_PRIORITY <- 5L
 
 GROUP_ACCESSIBLE <- "accessible"
 GROUP_SELECTED <- "selected"
+GROUP_HOVER <- "hover_highlight"

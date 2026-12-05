@@ -98,6 +98,25 @@ add_selected_markers <- function(map,
   )
 }
 
+add_hover_marker <- function(map, point_row) {
+  if (is.null(point_row) || nrow(point_row) == 0L) {
+    return(map)
+  }
+  row <- point_row[1L, , drop = FALSE]
+  leaflet::addCircleMarkers(
+    map,
+    lng = row$Longitude,
+    lat = row$Latitude,
+    radius = 7,
+    color = "#000000",
+    weight = 2,
+    opacity = 1,
+    fillColor = "#000000",
+    fillOpacity = 0.9,
+    group = GROUP_HOVER
+  )
+}
+
 build_base_map <- function(accessible_df,
                            selected_df = NULL,
                            n_priority = 0L) {
