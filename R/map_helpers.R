@@ -1,11 +1,17 @@
 # Geographic space (leaflet) helpers
 
-format_selected_popups <- function(selected_df, n_priority = 0L) {
+format_selected_popups <- function(selected_df,
+                                   n_priority = 0L,
+                                   accessible_ids = NULL) {
   n_rows <- nrow(selected_df)
   if (n_rows == 0L) {
     return(character(0))
   }
-  status <- classify_selected_sites(selected_df, n_priority)
+  status <- classify_selected_sites(
+    selected_df,
+    n_priority = n_priority,
+    accessible_ids = accessible_ids
+  )
   sprintf(
     paste0(
       "<b>Site ID:</b> %s<br/>",
@@ -39,28 +45,55 @@ add_accessible_markers <- function(map, accessible_df) {
   )
 }
 
-add_selected_markers <- function(map, selected_df, n_priority = 0L) {
+add_selected_markers <- function(map,
+                                 selected_df,
+                                 n_priority = 0L,
+                                 accessible_ids = NULL) {
   if (nrow(selected_df) == 0L) {
     return(map)
   }
-  status <- classify_selected_sites(selected_df, n_priority)
-  is_priority <- status == "Priority/Sampled"
-  fill_colors <- ifelse(is_priority, COLOR_PRIORITY, COLOR_PLANNED)
-  radii <- ifelse(is_priority, 6.5, 5)
-  popups <- format_selected_popups(selected_df, n_priority)
+  status <- classify_selected_sites(
+    selected_df,
+    n_priority = n_priority,
+    accessible_ids = accessible_ids
+  )
+  color_map <- c(
+    "Priority/Sampled" = COLOR_PRIORITY,
+    "Planned" = COLOR_PLANNED,
+    "Uploaded" = COLOR_UPLOADED
+  )
+  radius_map <- c(
+    "Priority/Sampled" = 6.5,
+    "Planned" = 5,
+    "Uploaded" = 5.5
+  )
+  rank_map <- c(
+    "Planned" = 1L,
+    "Uploaded" = 2L,
+    "Priority/Sampled" = 3L
+  )
+
+  fill_colors <- unname(color_map[status])
+  radii <- unname(radius_map[status])
+  popups <- format_selected_popups(
+    selected_df,
+    n_priority = n_priority,
+    accessible_ids = accessible_ids
+  )
+  ord <- order(unname(rank_map[status]))
 
   leaflet::addCircleMarkers(
     map,
-    lng = selected_df$Longitude,
-    lat = selected_df$Latitude,
-    layerId = selected_df$site_id,
-    radius = radii,
+    lng = selected_df$Longitude[ord],
+    lat = selected_df$Latitude[ord],
+    layerId = selected_df$site_id[ord],
+    radius = radii[ord],
     color = "#222222",
     weight = 1,
     opacity = 0.9,
-    fillColor = fill_colors,
+    fillColor = fill_colors[ord],
     fillOpacity = 0.9,
-    popup = popups,
+    popup = popups[ord],
     group = GROUP_SELECTED
   )
 }
@@ -94,7 +127,12 @@ build_base_map <- function(accessible_df,
     )
 
   if (!is.null(selected_df) && nrow(selected_df) > 0L) {
-    map <- add_selected_markers(map, selected_df, n_priority = n_priority)
+    map <- add_selected_markers(
+      map,
+      selected_df,
+      n_priority = n_priority,
+      accessible_ids = accessible_df$site_id
+    )
   }
 
   map
